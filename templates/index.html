@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Trivia Battle</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;600;700&display=swap');
+
+  :root {
+    --void: #05050f;
+    --deep: #0d0d2b;
+    --plasma: #7c3aed;
+    --neon: #a855f7;
+    --arc: #22d3ee;
+    --hot: #f59e0b;
+    --kill: #ef4444;
+    --win: #10b981;
+    --text: #e2e8f0;
+    --muted: #64748b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--void);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Starfield ── */
+  #stars {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(124,58,237,0.15) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 20%, rgba(34,211,238,0.1) 0%, transparent 50%),
+      var(--void);
+  }
+  #stars::before, #stars::after {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 30% 70%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 50% 35%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 70% 85%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(1px 1px at 90% 45%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 15% 90%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 65% 10%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(2px 2px at 45% 60%, rgba(168,85,247,0.8) 0%, transparent 100%),
+      radial-gradient(2px 2px at 85% 30%, rgba(34,211,238,0.6) 0%, transparent 100%);
+    animation: twinkle 4s ease-in-out infinite alternate;
+  }
+  #stars::after { animation-delay: -2s; animation-duration: 6s; }
+
+  @keyframes twinkle {
+    0% { opacity: 0.4; }
+    100% { opacity: 1; }
+  }
+
+  /* ── Layout ── */
+  #app {
+    position: relative; z-index: 1;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+
+  /* ── Screens ── */
+  .screen { display: none; width: 100%; max-width: 640px; animation: fadeIn .4s ease; }
+  .screen.active { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ── Logo ── */
+  .logo {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(56px, 12vw, 96px);
+    letter-spacing: 4px;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--arc) 0%, var(--neon) 50%, var(--hot) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 30px rgba(168,85,247,0.5));
+    text-align: center;
+  }
+  .logo-sub {
+    font-size: 13px; letter-spacing: 6px; text-transform: uppercase;
+    color: var(--muted); margin-top: -10px;
+  }
+
+  /* ── Card ── */
+  .card {
+    background: rgba(13,13,43,0.8);
+    border: 1px solid rgba(124,58,237,0.3);
+    border-radius: 20px;
+    padding: 32px;
+    width: 100%;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 0 60px rgba(124,58,237,0.1), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  /* ── Inputs ── */
+  .input-group { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  .input-group label { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+  input[type="text"] {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(124,58,237,0.3);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 16px;
+    padding: 14px 18px;
+    outline: none;
+    transition: border-color .2s, box-shadow .2s;
+    width: 100%;
+  }
+  input[type="text"]:focus {
+    border-color: var(--neon);
+    box-shadow: 0 0 0 3px rgba(168,85,247,0.15);
+  }
+  input[type="text"]::placeholder { color: var(--muted); }
+
+  /* ── Buttons ── */
+  .btn {
+    border: none; border-radius: 12px; cursor: pointer;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 18px; letter-spacing: 2px;
+    padding: 16px 32px;
+    transition: all .2s; width: 100%;
+    position: relative; overflow: hidden;
+  }
+  .btn::before {
+    content: ''; position: absolute; inset: 0;
+    background: rgba(255,255,255,0.1);
+    opacity: 0; transition: opacity .2s;
+  }
+  .btn:hover::before { opacity: 1; }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--plasma), var(--neon));
+    color: white;
+    box-shadow: 0 4px 24px rgba(124,58,237,0.4);
+  }
+  .btn-secondary {
+    background: rgba(34,211,238,0.1);
+    border: 1px solid rgba(34,211,238,0.3);
+    color: var(--arc);
+  }
+  .btn-secondary:hover { background: rgba(34,211,238,0.2); }
+  .btn-danger { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); color: var(--kill); }
+  .btn-win { background: linear-gradient(135deg, #059669, #10b981); color: white; box-shadow: 0 4px 24px rgba(16,185,129,0.4); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-row { display: flex; gap: 12px; width: 100%; }
+  .btn-row .btn { flex: 1; }
+
+  .divider {
+    display: flex; align-items: center; gap: 12px; width: 100%; margin: 8px 0;
+    color: var(--muted); font-size: 12px; letter-spacing: 2px;
+  }
+  .divider::before, .divider::after {
+    content: ''; flex: 1; height: 1px;
+    background: rgba(124,58,237,0.2);
+  }
+
+  /* ── Room Code ── */
+  .room-code-display {
+    display: flex; align-items: center; justify-content: center;
+    gap: 16px; flex-wrap: wrap;
+  }
+  .room-code {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 64px; letter-spacing: 12px;
+    background: linear-gradient(135deg, var(--arc), var(--neon));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px rgba(34,211,238,0.4));
+  }
+  .code-label { font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); text-align: center; }
+
+  /* ── Player List ── */
+  .player-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px; width: 100%;
+  }
+  .player-chip {
+    background: rgba(124,58,237,0.15);
+    border: 1px solid rgba(124,58,237,0.3);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 14px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .player-chip .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--win);
+    box-shadow: 0 0 6px var(--win);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* ── Question Screen ── */
+  .progress-bar-wrap {
+    width: 100%; height: 4px;
+    background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--plasma), var(--arc));
+    transition: width .5s ease;
+  }
+
+  .q-meta {
+    display: flex; justify-content: space-between; align-items: center; width: 100%;
+    font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted);
+  }
+
+  .question-text {
+    font-size: clamp(18px, 3.5vw, 26px);
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.4;
+  }
+
+  /* ── Timer ── */
+  .timer-ring-wrap {
+    position: relative; display: flex; align-items: center; justify-content: center;
+  }
+  .timer-ring {
+    width: 80px; height: 80px; transform: rotate(-90deg);
+  }
+  .timer-ring circle {
+    fill: none; stroke-width: 5;
+    stroke-dasharray: 226;
+    transition: stroke-dashoffset .9s linear, stroke .3s;
+  }
+  .timer-ring .bg { stroke: rgba(255,255,255,0.08); }
+  .timer-ring .fg { stroke: var(--arc); }
+  .timer-num {
+    position: absolute;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    color: var(--arc);
+  }
+
+  /* ── Answer Options ── */
+  .options-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 12px; width: 100%;
+  }
+  .option-btn {
+    background: rgba(255,255,255,0.04);
+    border: 2px solid rgba(124,58,237,0.25);
+    border-radius: 14px;
+    color: var(--text);
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px; font-weight: 600;
+    padding: 18px 16px;
+    text-align: left;
+    transition: all .15s;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .option-btn .opt-letter {
+    width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+    background: rgba(124,58,237,0.2);
+    border: 1px solid rgba(124,58,237,0.4);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Bebas Neue', sans-serif; font-size: 15px; letter-spacing: 1px;
+    color: var(--neon);
+  }
+  .option-btn:hover:not(:disabled) {
+    border-color: var(--neon);
+    background: rgba(124,58,237,0.1);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 20px rgba(124,58,237,0.2);
+  }
+  .option-btn:disabled { cursor: not-allowed; }
+  .option-btn.selected { border-color: var(--arc); background: rgba(34,211,238,0.1); }
+  .option-btn.correct { border-color: var(--win) !important; background: rgba(16,185,129,0.15) !important; }
+  .option-btn.wrong { border-color: var(--kill) !important; background: rgba(239,68,68,0.12) !important; }
+
+  /* ── Points Toast ── */
+  #points-toast {
+    position: fixed; top: 30px; right: 30px;
+    background: linear-gradient(135deg, var(--plasma), var(--neon));
+    border-radius: 14px; padding: 14px 22px;
+    font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 2px;
+    box-shadow: 0 8px 32px rgba(124,58,237,0.4);
+    opacity: 0; transform: translateX(60px);
+    transition: all .4s cubic-bezier(.175,.885,.32,1.275);
+    z-index: 100; pointer-events: none;
+  }
+  #points-toast.show { opacity: 1; transform: translateX(0); }
+
+  /* ── Scoreboard ── */
+  .score-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 18px; border-radius: 12px;
+    background: rgba(255,255,255,0.03);
+    margin-bottom: 8px;
+    transition: background .3s;
+    animation: slideIn .3s ease;
+  }
+  .score-row:first-child { background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.25); }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+  .score-rank { font-family: 'Bebas Neue', sans-serif; font-size: 22px; width: 32px; color: var(--muted); }
+  .score-row:first-child .score-rank { color: var(--hot); }
+  .score-name { flex: 1; font-weight: 600; }
+  .score-pts {
+    font-family: 'Bebas Neue', sans-serif; font-size: 22px;
+    color: var(--arc); letter-spacing: 1px;
+  }
+
+  /* ── Winner Podium ── */
+  .winner-crown {
+    font-size: 72px; text-align: center;
+    filter: drop-shadow(0 0 20px rgba(245,158,11,0.6));
+    animation: bounce .8s ease infinite alternate;
+  }
+  @keyframes bounce { from { transform: translateY(0); } to { transform: translateY(-12px); } }
+  .winner-name {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 48px; letter-spacing: 4px;
+    background: linear-gradient(135deg, var(--hot), #fbbf24);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    text-align: center;
+  }
+  .winner-label { font-size: 11px; letter-spacing: 4px; text-transform: uppercase; color: var(--muted); text-align: center; }
+
+  /* ── Chat ── */
+  #chat-log {
+    width: 100%; max-height: 80px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .chat-msg {
+    font-size: 13px; color: var(--muted);
+    animation: fadeIn .3s ease;
+  }
+
+  /* ── Section Headers ── */
+  .section-title {
+    font-size: 11px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 6px;
+  }
+
+  /* ── Error ── */
+  .error-msg {
+    background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 10px; color: #fca5a5;
+    font-size: 14px; padding: 12px 16px;
+    width: 100%; display: none;
+  }
+  .error-msg.show { display: block; animation: fadeIn .3s ease; }
+
+  /* ── Answered Banner ── */
+  .answered-banner {
+    background: rgba(34,211,238,0.1); border: 1px solid rgba(34,211,238,0.3);
+    border-radius: 12px; color: var(--arc);
+    font-size: 14px; font-weight: 600; padding: 12px 16px;
+    text-align: center; width: 100%;
+    animation: fadeIn .3s ease;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(124,58,237,0.4); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="stars"></div>
+<div id="app">
+
+  <!-- ══ SCREEN: HOME ══ -->
+  <div class="screen active" id="screen-home">
+    <div class="logo">Trivia<br>Battle</div>
+    <div class="logo-sub">Real-Time Multiplayer Quiz</div>
+
+    <div class="card" style="gap:0">
+      <div class="input-group">
+        <label>Your Name</label>
+        <input type="text" id="home-name" placeholder="Enter your name…" maxlength="18">
+      </div>
+      <div id="home-error" class="error-msg"></div>
+      <div style="height:12px"></div>
+      <button class="btn btn-primary" onclick="createRoom()">⚡ Create Room</button>
+      <div class="divider" style="margin:16px 0">OR</div>
+      <div class="input-group">
+        <label>Room Code</label>
+        <input type="text" id="home-code" placeholder="Enter 4-digit code…" maxlength="4">
+      </div>
+      <button class="btn btn-secondary" onclick="joinRoom()">🚀 Join Room</button>
+    </div>
+  </div>
+
+  <!-- ══ SCREEN: LOBBY ══ -->
+  <div class="screen" id="screen-lobby">
+    <div class="logo" style="font-size:clamp(36px,8vw,60px)">Battle<br>Lobby</div>
+
+    <div class="card" style="gap:20px">
+      <div>
+        <div class="code-label">Room Code</div>
+        <div class="room-code-display">
+          <div class="room-code" id="lobby-code">----</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title" id="player-count-label">Players (0)</div>
+        <div class="player-grid" id="player-grid"></div>
+      </div>
+
+      <div id="chat-log"></div>
+
+      <div id="lobby-error" class="error-msg"></div>
+
+      <button class="btn btn-win" id="start-btn" onclick="startGame()">🎮 Start Game!</button>
+      <div style="font-size:13px; color:var(--muted); text-align:center">Share the room code with friends to let them join</div>
+    </div>
+  </div>
+
+  <!-- ══ SCREEN: QUESTION ══ -->
+  <div class="screen" id="screen-question">
+    <div class="card" style="gap:20px">
+      <div class="q-meta">
+        <span id="q-num">Question 1 / 10</span>
+        <div class="timer-ring-wrap">
+          <svg class="timer-ring" viewBox="0 0 80 80">
+            <circle class="bg" cx="40" cy="40" r="36"/>
+            <circle class="fg" id="timer-arc" cx="40" cy="40" r="36" stroke-dashoffset="0"/>
+          </svg>
+          <span class="timer-num" id="timer-num">15</span>
+        </div>
+      </div>
+
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+      </div>
+
+      <div class="question-text" id="question-text">Loading question…</div>
+
+      <div class="options-grid" id="options-grid"></div>
+
+      <div id="answered-banner" class="answered-banner" style="display:none">
+        ✅ Answer locked in! Waiting for others…
+      </div>
+
+      <div id="live-scores" style="width:100%"></div>
+    </div>
+  </div>
+
+  <!-- ══ SCREEN: GAME OVER ══ -->
+  <div class="screen" id="screen-gameover">
+    <div class="winner-crown" id="winner-crown">🏆</div>
+    <div class="winner-label">Champion</div>
+    <div class="winner-name" id="winner-name">---</div>
+
+    <div class="card" style="gap:16px">
+      <div class="section-title">Final Scores</div>
+      <div id="final-scores"></div>
+      <button class="btn btn-primary" onclick="playAgain()">🔄 Play Again</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Points Toast -->
+<div id="points-toast">+000 pts</div>
+
+<script>
+const socket = io();
+let myRoom = null;
+let myName = null;
+let timerInterval = null;
+let currentTimeLeft = 15;
+let hasAnswered = false;
+
+// ── Screen Navigation ──────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + id).classList.add('active');
+}
+
+function showError(elId, msg) {
+  const el = document.getElementById(elId);
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 4000);
+}
+
+// ── Home Actions ───────────────────────────────────────────────────────────────
+function createRoom() {
+  const name = document.getElementById('home-name').value.trim();
+  if (!name) { showError('home-error', 'Please enter your name first!'); return; }
+  myName = name;
+  socket.emit('create_room', { name });
+}
+
+function joinRoom() {
+  const name = document.getElementById('home-name').value.trim();
+  const code = document.getElementById('home-code').value.trim();
+  if (!name) { showError('home-error', 'Please enter your name first!'); return; }
+  if (!code || code.length !== 4) { showError('home-error', 'Enter a valid 4-digit room code!'); return; }
+  myName = name;
+  socket.emit('join_room_event', { name, code });
+}
+
+function startGame() {
+  socket.emit('start_game', { code: myRoom });
+}
+
+function playAgain() {
+  myRoom = null; myName = null;
+  document.getElementById('home-name').value = '';
+  document.getElementById('home-code').value = '';
+  showScreen('home');
+}
+
+// ── Socket Events ──────────────────────────────────────────────────────────────
+socket.on('room_created', ({ code, name }) => {
+  myRoom = code;
+  document.getElementById('lobby-code').textContent = code;
+  showScreen('lobby');
+});
+
+socket.on('room_joined', ({ code, name }) => {
+  myRoom = code;
+  document.getElementById('lobby-code').textContent = code;
+  showScreen('lobby');
+});
+
+socket.on('error', ({ message }) => {
+  showError('home-error', message);
+  showError('lobby-error', message);
+});
+
+socket.on('player_list', ({ players }) => {
+  const grid = document.getElementById('player-grid');
+  document.getElementById('player-count-label').textContent = `Players (${players.length})`;
+  grid.innerHTML = players.map(p => `
+    <div class="player-chip">
+      <div class="dot"></div>${escHtml(p)}
+    </div>`).join('');
+});
+
+socket.on('chat_message', ({ msg }) => {
+  const log = document.getElementById('chat-log');
+  const div = document.createElement('div');
+  div.className = 'chat-msg';
+  div.textContent = msg;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+});
+
+socket.on('game_starting', () => {
+  document.getElementById('start-btn').textContent = '🚀 Starting…';
+  document.getElementById('start-btn').disabled = true;
+});
+
+socket.on('new_question', ({ question, options, number, total }) => {
+  hasAnswered = false;
+  currentTimeLeft = 15;
+  showScreen('question');
+
+  document.getElementById('q-num').textContent = `Question ${number} / ${total}`;
+  document.getElementById('question-text').textContent = question;
+  document.getElementById('progress-bar').style.width = `${((number - 1) / total) * 100}%`;
+  document.getElementById('answered-banner').style.display = 'none';
+
+  const letters = ['A', 'B', 'C', 'D'];
+  const grid = document.getElementById('options-grid');
+  grid.innerHTML = options.map((opt, i) => `
+    <button class="option-btn" onclick="submitAnswer('${escAttr(opt)}')">
+      <span class="opt-letter">${letters[i]}</span>${escHtml(opt)}
+    </button>`).join('');
+
+  // Reset timer arc
+  updateTimerArc(15, 15);
+  document.getElementById('live-scores').innerHTML = '';
+});
+
+socket.on('timer', ({ seconds }) => {
+  currentTimeLeft = seconds;
+  document.getElementById('timer-num').textContent = seconds;
+  updateTimerArc(seconds, 15);
+
+  const arc = document.getElementById('timer-arc');
+  if (seconds <= 5) {
+    arc.style.stroke = 'var(--kill)';
+    document.getElementById('timer-num').style.color = 'var(--kill)';
+  } else if (seconds <= 8) {
+    arc.style.stroke = 'var(--hot)';
+    document.getElementById('timer-num').style.color = 'var(--hot)';
+  } else {
+    arc.style.stroke = 'var(--arc)';
+    document.getElementById('timer-num').style.color = 'var(--arc)';
+  }
+});
+
+function updateTimerArc(current, max) {
+  const circumference = 226;
+  const offset = circumference - (current / max) * circumference;
+  document.getElementById('timer-arc').style.strokeDashoffset = offset;
+}
+
+socket.on('answer_received', ({ correct, points }) => {
+  hasAnswered = true;
+  document.getElementById('answered-banner').style.display = 'block';
+  document.getElementById('answered-banner').textContent =
+    correct ? `✅ Correct! +${points} points` : '❌ Wrong answer!';
+  document.getElementById('answered-banner').style.background =
+    correct ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.12)';
+  document.getElementById('answered-banner').style.borderColor =
+    correct ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.3)';
+  document.getElementById('answered-banner').style.color =
+    correct ? 'var(--win)' : 'var(--kill)';
+
+  if (correct && points > 0) showPointsToast(points);
+});
+
+socket.on('reveal_answer', ({ correct_answer, answers }) => {
+  document.querySelectorAll('.option-btn').forEach(btn => {
+    btn.disabled = true;
+    const optText = btn.textContent.replace(/^[ABCD]/, '').trim();
+    if (optText === correct_answer) {
+      btn.classList.add('correct');
+    } else if (answers[myName] && answers[myName].answer === optText && !answers[myName].correct) {
+      btn.classList.add('wrong');
+    }
+  });
+
+  // Show who answered what
+  const liveEl = document.getElementById('live-scores');
+  const lines = Object.entries(answers).map(([name, data]) =>
+    `<span style="color:${data.correct ? 'var(--win)' : 'var(--kill)'}">${escHtml(name)}: ${escHtml(data.answer)}</span>`
+  ).join(' &nbsp;·&nbsp; ');
+  liveEl.innerHTML = `<div style="font-size:13px;color:var(--muted);text-align:center">${lines}</div>`;
+});
+
+socket.on('scoreboard', ({ scores }) => {
+  // Update live scores if on question screen
+});
+
+socket.on('game_over', ({ scores }) => {
+  showScreen('gameover');
+  const winner = scores[0];
+  document.getElementById('winner-name').textContent = winner ? winner[0] : '???';
+
+  const container = document.getElementById('final-scores');
+  container.innerHTML = scores.map(([name, pts], i) => `
+    <div class="score-row">
+      <div class="score-rank">${['🥇','🥈','🥉'][i] || (i+1)}</div>
+      <div class="score-name">${escHtml(name)}</div>
+      <div class="score-pts">${pts} pts</div>
+    </div>`).join('');
+});
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+function submitAnswer(answer) {
+  if (hasAnswered) return;
+  socket.emit('submit_answer', { code: myRoom, answer, time_left: currentTimeLeft });
+  document.querySelectorAll('.option-btn').forEach(btn => {
+    btn.disabled = true;
+    const optText = btn.textContent.replace(/^[ABCD]/, '').trim();
+    if (optText === answer) btn.classList.add('selected');
+  });
+}
+
+function showPointsToast(pts) {
+  const toast = document.getElementById('points-toast');
+  toast.textContent = `+${pts} pts`;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escAttr(str) {
+  return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+// Enter key support
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const homeScreen = document.getElementById('screen-home');
+    if (homeScreen.classList.contains('active')) {
+      const code = document.getElementById('home-code').value.trim();
+      if (code) joinRoom(); else createRoom();
+    }
+  }
+});
+</script>
+</body>
+</html>
